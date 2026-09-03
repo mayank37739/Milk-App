@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "681515062083",
+    "project_id": "milk-app-6350d",
+    "storage_bucket": "milk-app-6350d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:681515062083:android:01daedf5cb7f3fa94995f6",
+        "android_client_info": {
+          "package_name": "com.example.milk_app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "681515062083-6hnpgqgv12s8bfkdom2o3bv17ork4o7i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.milk_app",
+            "certificate_hash": "5efebc476ba33c99cb618b9339d27d7cbc588c82"
+          }
+        },
+        {
+          "client_id": "681515062083-m4mqeircp2620ij05rtlf2cj86avsbko.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDX0Ep1C8shaDkG6zEV2zIZkanCJD4oqUI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "681515062083-m4mqeircp2620ij05rtlf2cj86avsbko.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
