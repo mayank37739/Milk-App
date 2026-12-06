@@ -1,6 +1,6 @@
 # 🥛 Milk Distribution Management App
 
-A Flutter-based Android application designed to simplify milk distribution, customer management, daily delivery tracking, and monthly billing.
+A Flutter application designed to simplify milk distribution, customer management, daily delivery tracking, and monthly billing on Android, Windows, and the web.
 
 ## 📌 About the Project
 
@@ -26,8 +26,32 @@ Previously, customer details, daily milk quantities, and monthly billing calcula
 | Flutter | Mobile app development |
 | Dart | Programming language |
 | SQLite | Local database |
-| Android | Target platform |
+| Android, Windows, Flutter Web | Target platforms |
 | Git & GitHub | Version control |
+
+## 🌐 Web
+
+The web app stores its SQLite database in the browser's IndexedDB. A fresh web
+database is populated with editable sample customers and recent delivery
+entries. Google sign-in and Google Drive backup are not available in the web
+demo; Android and desktop retain their existing behavior.
+
+Run the following from the project root after installing Flutter:
+
+```bash
+flutter pub get
+dart run sqflite_common_ffi_web:setup
+flutter run -d chrome
+```
+
+The setup command creates `web/sqlite3.wasm` and `web/sqflite_sw.js`, which
+must be present alongside `web/index.html` when building or deploying:
+
+```bash
+flutter build web
+```
+
+For Vercel, configure `build/web` as the static site output directory.
 
 ## 📱 Screenshots
 

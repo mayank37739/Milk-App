@@ -1,7 +1,7 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'billing.dart';
 
@@ -14,7 +14,11 @@ class AppDatabase {
   Future<Database> get database async {
     if (_database != null) return _database!;
 
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (kIsWeb) {
+      databaseFactory = databaseFactoryFfiWeb;
+    } else if (defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -207,7 +211,120 @@ class AppDatabase {
         }
       },
     );
+    if (kIsWeb) await _seedWebDemoData(_database!);
     return _database!;
+  }
+
+  Future<void> _seedWebDemoData(Database db) async {
+    final samples =
+        <
+          ({
+            String name,
+            String phone,
+            String address,
+            String shifts,
+            double morning,
+            double evening,
+            double rate,
+          })
+        >[
+          (
+            name: 'Aarav Sharma',
+            phone: '9876501001',
+            address: 'Park Street',
+            shifts: 'both',
+            morning: 1.0,
+            evening: 0.5,
+            rate: 62,
+          ),
+          (
+            name: 'Priya Verma',
+            phone: '9876501002',
+            address: 'Lake View',
+            shifts: 'both',
+            morning: 0.75,
+            evening: 0.5,
+            rate: 64,
+          ),
+          (
+            name: 'Rohan Patel',
+            phone: '9876501003',
+            address: 'Station Road',
+            shifts: 'morning',
+            morning: 1.5,
+            evening: 0,
+            rate: 60,
+          ),
+          (
+            name: 'Ananya Singh',
+            phone: '9876501004',
+            address: 'Green Avenue',
+            shifts: 'both',
+            morning: 1.0,
+            evening: 1.0,
+            rate: 66,
+          ),
+          (
+            name: 'Kabir Mehta',
+            phone: '9876501005',
+            address: 'Market Colony',
+            shifts: 'evening',
+            morning: 0,
+            evening: 1.0,
+            rate: 63,
+          ),
+        ];
+    final today = DateTime.now();
+    final effectiveDate = dateKey(today.subtract(const Duration(days: 30)));
+
+    await db.transaction((transaction) async {
+      final customers = await transaction.rawQuery(
+        'SELECT COUNT(*) AS count FROM customers',
+      );
+      if ((customers.first['count'] as int) != 0) return;
+
+      for (final sample in samples) {
+        final customerId = await transaction.insert('customers', {
+          'name': sample.name,
+          'phone': sample.phone,
+          'address': sample.address,
+          'shifts': sample.shifts,
+          'default_qty_morning': sample.morning,
+          'default_qty_evening': sample.evening,
+          'created_at': today.toIso8601String(),
+        });
+        await transaction.insert('customer_rates', {
+          'customer_id': customerId,
+          'rate_per_litre': sample.rate,
+          'effective_from_date': effectiveDate,
+        });
+        await transaction.insert('customer_billing_periods', {
+          'customer_id': customerId,
+          'start_day': 1,
+          'end_day': 31,
+          'effective_from_date': effectiveDate,
+        });
+
+        for (var daysAgo = 3; daysAgo >= 0; daysAgo--) {
+          final date = dateKey(today.subtract(Duration(days: daysAgo)));
+          final morningQty = sample.shifts == 'evening'
+              ? null
+              : sample.morning * (daysAgo.isEven ? 1 : 0.9);
+          final eveningQty = sample.shifts == 'morning'
+              ? null
+              : sample.evening * (daysAgo.isEven ? 1 : 0.8);
+          final total = (morningQty ?? 0) + (eveningQty ?? 0);
+          await transaction.insert('daily_entries', {
+            'customer_id': customerId,
+            'date': date,
+            'morning_qty': morningQty,
+            'evening_qty': eveningQty,
+            'rate_applied': sample.rate,
+            'amount': total * sample.rate,
+          });
+        }
+      }
+    });
   }
 
   Future<Map<String, dynamic>> exportBackup() async {
@@ -249,11 +366,7 @@ class AppDatabase {
       final customerPaymentIds = <int, int>{};
       final supplierPaymentIds = <int, int>{};
 
-      Future<int> mergePerson(
-        String table,
-        Map row,
-        Map<int, int> ids,
-      ) async {
+      Future<int> mergePerson(String table, Map row, Map<int, int> ids) async {
         final sourceId = row['id']! as int;
         final existing = await transaction.query(
           table,
@@ -330,10 +443,7 @@ class AppDatabase {
       for (final rawRow in (tables['daily_entries'] as List).cast<Map>()) {
         final row = Map<String, Object?>.from(rawRow)
           ..remove('id')
-          ..update(
-            'customer_id',
-            (value) => customerIds[value as int],
-          );
+          ..update('customer_id', (value) => customerIds[value as int]);
         if (row['customer_id'] == null) continue;
         await transaction.insert(
           'daily_entries',
@@ -344,10 +454,7 @@ class AppDatabase {
       for (final rawRow in (tables['collection_entries'] as List).cast<Map>()) {
         final row = Map<String, Object?>.from(rawRow)
           ..remove('id')
-          ..update(
-            'supplier_id',
-            (value) => supplierIds[value as int],
-          );
+          ..update('supplier_id', (value) => supplierIds[value as int]);
         if (row['supplier_id'] == null) continue;
         await transaction.insert(
           'collection_entries',
@@ -359,15 +466,13 @@ class AppDatabase {
       for (final rawRow in (tables['payments'] as List).cast<Map>()) {
         final row = Map<String, Object?>.from(rawRow)
           ..remove('id')
-          ..update(
-            'customer_id',
-            (value) => customerIds[value as int],
-          );
+          ..update('customer_id', (value) => customerIds[value as int]);
         if (row['customer_id'] == null) continue;
         final existing = await transaction.query(
           'payments',
           columns: ['id'],
-          where: 'customer_id = ? AND amount = ? AND payment_date = ? AND '
+          where:
+              'customer_id = ? AND amount = ? AND payment_date = ? AND '
               'billing_period_start = ? AND billing_period_end = ?',
           whereArgs: [
             row['customer_id'],
@@ -383,19 +488,16 @@ class AppDatabase {
             : await transaction.insert('payments', row);
         customerPaymentIds[rawRow['id']! as int] = targetId;
       }
-      for (final rawRow
-          in (tables['supplier_payments'] as List).cast<Map>()) {
+      for (final rawRow in (tables['supplier_payments'] as List).cast<Map>()) {
         final row = Map<String, Object?>.from(rawRow)
           ..remove('id')
-          ..update(
-            'supplier_id',
-            (value) => supplierIds[value as int],
-          );
+          ..update('supplier_id', (value) => supplierIds[value as int]);
         if (row['supplier_id'] == null) continue;
         final existing = await transaction.query(
           'supplier_payments',
           columns: ['id'],
-          where: 'supplier_id = ? AND amount = ? AND payment_date = ? AND '
+          where:
+              'supplier_id = ? AND amount = ? AND payment_date = ? AND '
               'billing_period_start = ? AND billing_period_end = ?',
           whereArgs: [
             row['supplier_id'],
@@ -420,15 +522,13 @@ class AppDatabase {
         for (final rawRow in rows.cast<Map>()) {
           final row = Map<String, Object?>.from(rawRow)
             ..remove('id')
-            ..update(
-              'payment_id',
-              (value) => paymentIds[value as int],
-            );
+            ..update('payment_id', (value) => paymentIds[value as int]);
           if (row['payment_id'] == null) continue;
           final exists = await transaction.query(
             table,
             columns: ['id'],
-            where: 'payment_id = ? AND billing_period_start = ? AND '
+            where:
+                'payment_id = ? AND billing_period_start = ? AND '
                 'billing_period_end = ? AND amount_allocated = ?',
             whereArgs: [
               row['payment_id'],

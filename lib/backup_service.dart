@@ -18,6 +18,7 @@ class BackupService {
   bool _initialized = false;
 
   Future<void> initialize() async {
+    _ensureSupported();
     if (_initialized) return;
     await _googleSignIn.initialize();
     _initialized = true;
@@ -32,27 +33,28 @@ class BackupService {
       );
     }
     await initialize();
-    
+
     try {
       // authenticate() shows the Google Sign-In dialog on Android
       final account = await _googleSignIn.authenticate();
-      
+
       // Check if Drive authorization is already available (cached)
       var authorization = await account.authorizationClient
           .authorizationForScopes([driveScope]);
-      
+
       // If not already authorized, explicitly request Drive scope permission
       if (authorization == null) {
         try {
-          authorization = await account.authorizationClient
-              .authorizeScopes([driveScope]);
+          authorization = await account.authorizationClient.authorizeScopes([
+            driveScope,
+          ]);
         } catch (e) {
           throw StateError(
             'Failed to request Google Drive authorization: ${e.toString()}',
           );
         }
       }
-      
+
       return account;
     } catch (e) {
       rethrow;
@@ -70,23 +72,25 @@ class BackupService {
   }
 
   Future<String> uploadBackup(GoogleSignInAccount account) async {
+    _ensureSupported();
     try {
       // First check if authorization is already available (cached)
       var authorization = await account.authorizationClient
           .authorizationForScopes([driveScope]);
-      
+
       // If not cached, explicitly request Drive scope authorization from user
       if (authorization == null) {
         try {
-          authorization = await account.authorizationClient
-              .authorizeScopes([driveScope]);
+          authorization = await account.authorizationClient.authorizeScopes([
+            driveScope,
+          ]);
         } catch (e) {
           throw StateError(
             'Failed to request Google Drive authorization: ${e.toString()}',
           );
         }
       }
-      
+
       final client = _GoogleAuthClient(authorization.accessToken);
       try {
         final api = drive.DriveApi(client);
@@ -120,23 +124,25 @@ class BackupService {
   Future<Map<String, dynamic>> downloadBackup(
     GoogleSignInAccount account,
   ) async {
+    _ensureSupported();
     try {
       // First check if authorization is already available (cached)
       var authorization = await account.authorizationClient
           .authorizationForScopes([driveScope]);
-      
+
       // If not cached, explicitly request Drive scope authorization from user
       if (authorization == null) {
         try {
-          authorization = await account.authorizationClient
-              .authorizeScopes([driveScope]);
+          authorization = await account.authorizationClient.authorizeScopes([
+            driveScope,
+          ]);
         } catch (e) {
           throw StateError(
             'Failed to request Google Drive authorization: ${e.toString()}',
           );
         }
       }
-      
+
       final client = _GoogleAuthClient(authorization.accessToken);
       try {
         final api = drive.DriveApi(client);
@@ -174,6 +180,12 @@ class BackupService {
     final backup = await downloadBackup(account);
     await AppDatabase.instance.restoreBackup(backup);
   }
+
+  void _ensureSupported() {
+    if (kIsWeb) {
+      throw UnsupportedError('Google Drive backup is unavailable on web.');
+    }
+  }
 }
 
 class _GoogleAuthClient extends http.BaseClient {
@@ -191,4 +203,3 @@ class _GoogleAuthClient extends http.BaseClient {
   @override
   void close() => _inner.close();
 }
-

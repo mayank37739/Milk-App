@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +9,6 @@ import 'backup_service.dart';
 import 'collection.dart';
 import 'database.dart';
 import 'services/auth_service.dart';
-
 
 class MilkBuddyColors {
   static const collection = Color(0xff0f6e56);
@@ -32,9 +29,12 @@ class MilkBuddyColors {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  if (!kIsWeb) await Firebase.initializeApp();
   await AppDatabase.instance.database;
-  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS)) {
     await windowManager.ensureInitialized();
     const windowSize = Size(400, 711);
     await windowManager.waitUntilReadyToShow(
@@ -135,25 +135,27 @@ class _HomeShellState extends State<HomeShell> {
     appBar: AppBar(
       title: const Text('Milk Buddy'),
       actions: [
-        IconButton(
-          tooltip: 'Sign in with Google',
-          icon: _authBusy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.account_circle),
-          onPressed: _authBusy ? null : _signInWithFirebase,
-        ),
-        IconButton(
-          tooltip: 'Google Backup',
-          icon: const Icon(Icons.cloud_upload),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const BackupPage()),
+        if (!kIsWeb) ...[
+          IconButton(
+            tooltip: 'Sign in with Google',
+            icon: _authBusy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.account_circle),
+            onPressed: _authBusy ? null : _signInWithFirebase,
           ),
-        ),
+          IconButton(
+            tooltip: 'Google Backup',
+            icon: const Icon(Icons.cloud_upload),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const BackupPage()),
+            ),
+          ),
+        ],
       ],
     ),
     body: ListView(
@@ -163,6 +165,14 @@ class _HomeShellState extends State<HomeShell> {
         Text('Welcome', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         const Text('Choose a module to continue.'),
+        if (kIsWeb) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Web demo data is saved in this browser. Google sign-in and Drive '
+            'backup are unavailable on web.',
+            style: TextStyle(color: MilkBuddyColors.secondaryText),
+          ),
+        ],
         const SizedBox(height: 28),
         HomeAction(
           label: 'Collection',
@@ -935,143 +945,136 @@ class _CustomerEntryPageState extends State<CustomerEntryPage> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<List<Map<String, Object?>>>(
-        future: _rows,
-        builder: (context, snapshot) {
-          final rows = snapshot.data ?? const [];
-          if (snapshot.hasData) _setInitialValues(rows);
-          final visibleRows = _searchQuery.isEmpty
-              ? rows
-              : rows
-                    .where(
-                      (r) => (r['name']! as String)
-                          .toLowerCase()
-                          .contains(_searchQuery),
-                    )
-                    .toList();
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text('Customer Entry'),
-              actions: [
-                IconButton(
-                  tooltip: 'Summary table',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const CustomerSummaryPage(),
-                    ),
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<List<Map<String, Object?>>>(
+    future: _rows,
+    builder: (context, snapshot) {
+      final rows = snapshot.data ?? const [];
+      if (snapshot.hasData) _setInitialValues(rows);
+      final visibleRows = _searchQuery.isEmpty
+          ? rows
+          : rows
+                .where(
+                  (r) => (r['name']! as String).toLowerCase().contains(
+                    _searchQuery,
                   ),
-                  icon: const Icon(Icons.table_view),
-                ),
-              ],
+                )
+                .toList();
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Customer Entry'),
+          actions: [
+            IconButton(
+              tooltip: 'Summary table',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CustomerSummaryPage()),
+              ),
+              icon: const Icon(Icons.table_view),
             ),
-            body: snapshot.connectionState != ConnectionState.done
-                ? const Center(child: CircularProgressIndicator())
-                : rows.isEmpty
-                ? _EmptyState(onAdd: () => _openAddCustomer(context))
-                : Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                        child: Row(
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _changeDate,
-                              icon: const Icon(Icons.calendar_today, size: 16),
-                              label: Text(
-                                dateKey(_entryDate) == dateKey(DateTime.now())
-                                    ? 'Today'
-                                    : _friendlyDate(_entryDate),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: MilkBuddyColors.distribution,
-                                side: const BorderSide(
-                                  color: MilkBuddyColors.distributionBorder,
-                                ),
-                              ),
+          ],
+        ),
+        body: snapshot.connectionState != ConnectionState.done
+            ? const Center(child: CircularProgressIndicator())
+            : rows.isEmpty
+            ? _EmptyState(onAdd: () => _openAddCustomer(context))
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _changeDate,
+                          icon: const Icon(Icons.calendar_today, size: 16),
+                          label: Text(
+                            dateKey(_entryDate) == dateKey(DateTime.now())
+                                ? 'Today'
+                                : _friendlyDate(_entryDate),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: MilkBuddyColors.distribution,
+                            side: const BorderSide(
+                              color: MilkBuddyColors.distributionBorder,
                             ),
-                            const Spacer(),
-                            const Text('Tap a quantity'),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (v) => setState(
-                            () => _searchQuery = v.trim().toLowerCase(),
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search by name',
-                            isDense: true,
-                            prefixIcon: const Icon(Icons.search, size: 20),
-                            suffixIcon: _searchQuery.isEmpty
-                                ? null
-                                : IconButton(
-                                    icon: const Icon(Icons.clear, size: 18),
-                                    onPressed: () {
-                                      _search.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  ),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: visibleRows.isEmpty
-                            ? const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Center(
-                                  child: Text('No customers match the search.'),
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  4,
-                                  12,
-                                  16,
-                                ),
-                                itemCount: visibleRows.length,
-                                separatorBuilder: (_, index) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (_, index) => _BatchCustomerRow(
-                                  row: visibleRows[index],
-                                  morning: _morning,
-                                  evening: _evening,
-                                  onMorningChanged: () => setState(() {
-                                    _touchedMorning.add(
-                                      visibleRows[index]['id']! as int,
-                                    );
-                                  }),
-                                  onEveningChanged: () => setState(() {
-                                    _touchedEvening.add(
-                                      visibleRows[index]['id']! as int,
-                                    );
-                                  }),
-                                  onChanged: () => setState(() {}),
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-            bottomNavigationBar: rows.isEmpty
-                ? null
-                : SafeArea(
-                    minimum: const EdgeInsets.all(12),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: MilkBuddyColors.distribution,
-                      ),
-                      onPressed: _saveAll,
-                      icon: const Icon(Icons.save),
-                      label: const Text('Save All'),
+                        const Spacer(),
+                        const Text('Tap a quantity'),
+                      ],
                     ),
                   ),
-          );
-        },
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (v) =>
+                          setState(() => _searchQuery = v.trim().toLowerCase()),
+                      decoration: InputDecoration(
+                        hintText: 'Search by name',
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _searchQuery.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: visibleRows.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(
+                              child: Text('No customers match the search.'),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                            itemCount: visibleRows.length,
+                            separatorBuilder: (_, index) =>
+                                const Divider(height: 1),
+                            itemBuilder: (_, index) => _BatchCustomerRow(
+                              row: visibleRows[index],
+                              morning: _morning,
+                              evening: _evening,
+                              onMorningChanged: () => setState(() {
+                                _touchedMorning.add(
+                                  visibleRows[index]['id']! as int,
+                                );
+                              }),
+                              onEveningChanged: () => setState(() {
+                                _touchedEvening.add(
+                                  visibleRows[index]['id']! as int,
+                                );
+                              }),
+                              onChanged: () => setState(() {}),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+        bottomNavigationBar: rows.isEmpty
+            ? null
+            : SafeArea(
+                minimum: const EdgeInsets.all(12),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: MilkBuddyColors.distribution,
+                  ),
+                  onPressed: _saveAll,
+                  icon: const Icon(Icons.save),
+                  label: const Text('Save All'),
+                ),
+              ),
       );
+    },
+  );
 
   void _openAddCustomer(BuildContext context) async {
     await Navigator.of(context)
@@ -1213,38 +1216,35 @@ class _SavedQuantityChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 2),
-          InkWell(
-            onTap: onEdit,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.labelSmall),
+      const SizedBox(height: 2),
+      InkWell(
+        onTap: onEdit,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: accent, width: 1.5),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _quantity(value),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: accent,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(Icons.edit, size: 16, color: accent),
-                ],
-              ),
-            ),
+            border: Border.all(color: accent, width: 1.5),
           ),
-        ],
-      );
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _quantity(value),
+                style: TextStyle(fontWeight: FontWeight.w700, color: accent),
+              ),
+              const SizedBox(width: 6),
+              Icon(Icons.edit, size: 16, color: accent),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class QuantityChips extends StatelessWidget {
@@ -1285,9 +1285,7 @@ class QuantityChips extends StatelessWidget {
     String label, {
     bool custom = false,
   }) {
-    final selected = custom
-        ? _isCustomValue
-        : value == quantity;
+    final selected = custom ? _isCustomValue : value == quantity;
     return ChoiceChip(
       label: custom
           ? Row(
@@ -1514,9 +1512,9 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
             ? customers
             : customers
                   .where(
-                    (c) => (c['name']! as String)
-                        .toLowerCase()
-                        .contains(_searchQuery),
+                    (c) => (c['name']! as String).toLowerCase().contains(
+                      _searchQuery,
+                    ),
                   )
                   .toList();
         return Column(
@@ -1525,9 +1523,8 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: TextField(
                 controller: _search,
-                onChanged: (v) => setState(
-                  () => _searchQuery = v.trim().toLowerCase(),
-                ),
+                onChanged: (v) =>
+                    setState(() => _searchQuery = v.trim().toLowerCase()),
                 decoration: InputDecoration(
                   hintText: 'Search by name',
                   isDense: true,
@@ -1555,8 +1552,7 @@ class _CustomerDetailsPageState extends State<CustomerDetailsPage> {
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                       itemCount: visibleCustomers.length,
-                      separatorBuilder: (_, index) =>
-                          const SizedBox(height: 8),
+                      separatorBuilder: (_, index) => const SizedBox(height: 8),
                       itemBuilder: (_, index) {
                         final customer = visibleCustomers[index];
                         return ListTile(
@@ -2250,7 +2246,9 @@ class _PaymentCustomerPageState extends State<PaymentCustomerPage> {
     if (!mounted) return;
 
     // Get all cycles (pending + current)
-    final cycles = pending.map((item) => item['cycle']! as BillingCycle).toList();
+    final cycles = pending
+        .map((item) => item['cycle']! as BillingCycle)
+        .toList();
     if (cycles.isEmpty) {
       final current = await AppDatabase.instance.cycleContaining(
         widget.customer['id']! as int,
@@ -2462,10 +2460,9 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
-            initialValue: '${dateKey(selectedCycle.start)}|${dateKey(selectedCycle.end)}',
-            decoration: const InputDecoration(
-              labelText: 'Paying for cycle',
-            ),
+            initialValue:
+                '${dateKey(selectedCycle.start)}|${dateKey(selectedCycle.end)}',
+            decoration: const InputDecoration(labelText: 'Paying for cycle'),
             items: widget.cycles.map((cycle) {
               final key = '${dateKey(cycle.start)}|${dateKey(cycle.end)}';
               return DropdownMenuItem(
@@ -2477,7 +2474,8 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
               if (value == null) return;
               setState(() {
                 selectedCycle = widget.cycles.firstWhere(
-                  (cycle) => '${dateKey(cycle.start)}|${dateKey(cycle.end)}' == value,
+                  (cycle) =>
+                      '${dateKey(cycle.start)}|${dateKey(cycle.end)}' == value,
                 );
               });
             },
@@ -2493,10 +2491,7 @@ class _QuickPaymentDialogState extends State<_QuickPaymentDialog> {
           onPressed: () {
             final value = double.tryParse(amount.text);
             if (value != null && value > 0) {
-              Navigator.pop(context, {
-                'amount': value,
-                'cycle': selectedCycle,
-              });
+              Navigator.pop(context, {'amount': value, 'cycle': selectedCycle});
             }
           },
           child: const Text('Save'),
@@ -2633,9 +2628,8 @@ class _PaymentFormPageState extends State<PaymentFormPage> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     'Remaining payment: ₹${_money(totalRemaining)}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                 );
               },
@@ -2783,15 +2777,18 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
 
   Future<void> _navigateCycle(int direction) async {
     final customerId = widget.customer['id']! as int;
-    final current = _selectedCycle ?? await AppDatabase.instance.cycleContaining(
-      customerId,
-      DateTime.now(),
-    );
+    final current =
+        _selectedCycle ??
+        await AppDatabase.instance.cycleContaining(customerId, DateTime.now());
     if (current == null) return;
 
     final reference = direction > 0
         ? nextCycleReference(current)
-        : DateTime(current.start.year, current.start.month, current.start.day - 1);
+        : DateTime(
+            current.start.year,
+            current.start.month,
+            current.start.day - 1,
+          );
 
     final newCycle = await AppDatabase.instance.cycleContaining(
       customerId,
@@ -2859,12 +2856,14 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
       ),
     );
     if (secondConfirmation != true) return;
-    
+
     try {
       await AppDatabase.instance.deleteCustomer(widget.customer['id']! as int);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${widget.customer['name']} deleted successfully')),
+        SnackBar(
+          content: Text('${widget.customer['name']} deleted successfully'),
+        ),
       );
       Navigator.pop(context, true);
     } catch (e) {
@@ -2905,12 +2904,12 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
             _filterEnd!,
           )
         : cycle != null
-            ? await AppDatabase.instance.dailyHistoryForRange(
-                customerId,
-                cycle.start,
-                cycle.end,
-              )
-            : await AppDatabase.instance.dailyHistory(customerId);
+        ? await AppDatabase.instance.dailyHistoryForRange(
+            customerId,
+            cycle.start,
+            cycle.end,
+          )
+        : await AppDatabase.instance.dailyHistory(customerId);
 
     return _CustomerDetailData(
       cycle: cycle,
